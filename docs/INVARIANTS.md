@@ -29,6 +29,7 @@ What must stay true about this panel, one row per claim, each bound to the holde
 | Work brought back on another machine is the work that was saved. | `scripts/save-work.mjs` "proveBroughtBack" | listed cases |
 | A committed markdown file whose frontmatter cannot make an item is refused with the file named. | `tests/src/entities/record/schema.test.ts` "names the markdown file when frontmatter cannot make an item" | listed cases |
 | Every value the panel writes into a seed file reads back as the value the record held, whatever characters it holds. | `tests/src/entities/record/store.test.ts` "writes any character so that it reads back unchanged" | listed cases |
+| A text keeps its ordinary spaces on its way out of the rich-text editor. | `tests/src/shared/ui/richText.test.ts` "writes the editor's spaces as spaces a line can break at" | listed cases |
 | A saved copy that breaks the record's contract never reaches the editor, and its key is named. | `tests/src/entities/record/store.test.ts` "falls back to the seed and names the key refused when the override is corrupt JSON" | listed cases |
 | An experience entry names only known employment kinds, one or a list of them. | `tests/src/entities/record/schema.test.ts` "rejects a kind nobody defined" | listed cases |
 | The editor stores no chosen kind as no field, one as a word, and several as a list. | `tests/src/features/edit-record/editDraft.test.ts` "drops the field when no kind is chosen" | listed cases |
@@ -40,3 +41,4 @@ What must stay true about this panel, one row per claim, each bound to the holde
 | A malformed saved identity or palette is refused instead of thrown. | `tests/src/entities/site/identity.test.ts` "rejects malformed payloads instead of throwing" | listed cases |
 | Only a browser holding a saved copy the door refused or found stale shows the saved-copy notice. | review | review |
 | What a sync brings, and what another tab saves, shows in every open form without a reload. | review | review |
+| A text nobody changed in the rich-text editor is saved as it was written. | review | review |

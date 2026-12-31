@@ -1,18 +1,7 @@
 import { useState } from "react";
 import ReactQuill from "react-quill-new";
 import "react-quill-new/dist/quill.snow.css";
-import TurndownService from "turndown";
-import Showdown from "showdown";
-
-const turndownService = new TurndownService({
-  headingStyle: "atx",
-  codeBlockStyle: "fenced",
-});
-
-const converter = new Showdown.Converter({
-  noHeaderId: true,
-  simplifiedAutoLink: true,
-});
+import { toEditorHtml, toMarkdown } from "./richText";
 
 interface RichTextEditorProps {
   value: string;
@@ -33,21 +22,22 @@ export const RichTextEditor = ({ value, onChange }: RichTextEditorProps) => {
   // genuine external change: deterministically, unlike the previous 100ms
   // timer flag, which fast typing could outrun (clobbering editor content).
   const [lastEmitted, setLastEmitted] = useState<string | null>(null);
-  const [htmlContent, setHtmlContent] = useState(() =>
-    value ? converter.makeHtml(value) : ""
-  );
+  const [htmlContent, setHtmlContent] = useState(() => toEditorHtml(value));
 
   const [seededFrom, setSeededFrom] = useState(value);
   if (value !== seededFrom) {
     setSeededFrom(value);
     if (value !== lastEmitted) {
-      setHtmlContent(value ? converter.makeHtml(value) : "");
+      setHtmlContent(toEditorHtml(value));
     }
   }
 
-  const handleChange = (content: string) => {
+  const handleChange = (content: string, _change: unknown, source: string) => {
     setHtmlContent(content);
-    const markdown = turndownService.turndown(content);
+    // The library reports what it does by itself as well, and it lays a text
+    // out anew as it opens it. A text nobody touched stays as it was written.
+    if (source !== "user") return;
+    const markdown = toMarkdown(content);
     setLastEmitted(markdown);
     onChange(markdown);
   };
