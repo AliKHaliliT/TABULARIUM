@@ -260,8 +260,8 @@ export const RepoSyncCard = () => {
           </div>
 
           {!hasBase ? (
-            <div className="space-y-2 rounded-lg border border-dashed border-line-strong p-4">
-              <p className="m-0 text-sm text-muted">
+            <div className="space-y-3 rounded-lg border border-dashed border-line-strong p-4">
+              <p className="text-sm text-muted">
                 First sync: pick which side is the record right now.
               </p>
               <div className="flex flex-wrap gap-2">
@@ -313,7 +313,7 @@ export const RepoSyncCard = () => {
 
           {pendingPlan && (
             <div className="space-y-3 rounded-lg border border-signal/60 p-4">
-              <p className="m-0 text-sm font-medium text-ink">
+              <p className="text-sm font-medium text-ink">
                 {pendingPlan.plan.conflicts.length} file
                 {pendingPlan.plan.conflicts.length === 1 ? "" : "s"} changed on both sides.
                 Choose per file, then apply.
