@@ -46,7 +46,7 @@ One page. `src/app/App.tsx` composes the providers and the chrome around
 Career, Writing, Life), per-type content tables with create, edit, and delete, and the
 special-cased Site, Profile, Skills, and Appearance tabs. There is no router and no server.
 The chrome is the theme switch and, in a browser holding a saved copy the door refused or
-found stale, a small notice at the foot of the viewport naming each key to clear.
+found stale, a small notice at the foot of the viewport naming each copy and the way out of it.
 
 ```text
 tabularium/
@@ -95,6 +95,7 @@ Edits are stored in localStorage under `os_content_<type>` and `os_settings` and
 the seed; clearing browser storage resets everything, which is intentional. Saves record a
 fingerprint of the bundled seed, so a rebuild that changes shadowed markdown is caught on the
 next read, and the shell names the key to clear in a notice while the saved copy still wins.
+A synced browser gets no such notice, since what it publishes is in the repository.
 All writes go through `safeSetItem` (`src/shared/lib/storage.ts`), where a refused write
 raises a one-time alert. A form reads what it edits through `useStoredForm` each time it is
 drawn and starts over when the stored value is another one, and `src/app/OtherTabs.tsx` reads
@@ -112,7 +113,7 @@ The two doors fail differently on purpose. Bundled markdown is committed content
 file whose frontmatter cannot produce a valid item is an authoring bug and the loader
 throws with the path. The localStorage override is what this panel and its predecessors
 wrote, so a malformed value is set aside, the committed seed is served instead, and the
-shell names the key to clear in a notice, which keeps a stale key from breaking the editor
+shell names the copy in a notice, which keeps a stale key from breaking the editor
 that has to fix it. See
 [decision 0006, Guard the record with hand-written validators](decisions/0006-guard-the-record-with-hand-written-validators.md) and
 [decision 0022, Name a refused or stale saved copy on the panel](decisions/0022-name-a-refused-or-stale-saved-copy-on-the-panel.md).
@@ -171,9 +172,15 @@ changes anything, so a read that fails leaves both sides as they were. Pushes go
 commit and never force. If the branch moves mid-push, GitHub rejects the ref update and
 the user fetches first. Files under `src/content` that the panel does not model are
 invisible to sync and can never be deleted by a push. The first connect has no base, so
-the owner picks a direction explicitly: adopt the repository (replace the local record) or
-push the local record, which reads the branch first and leaves every file that already says
-the same.
+the owner picks a direction explicitly, and a dialog says what it replaces: adopt the
+repository (replace the local record) or push the local record, which reads the branch first
+and leaves every file that already says the same.
+
+Where the browser holds no readable copy of a section, a collection's folder or one settings
+file, the panel shows the demo in its place, and the demo has no say in a sync. No push sends
+it or deletes what it lacks, any sync takes the section whole from the branch, and until then
+a synced panel offers no editor for it, under
+[decision 0032, Give a section without a copy no say in a sync](decisions/0032-give-a-section-without-a-copy-no-say-in-a-sync.md).
 
 ## The zip bundle
 

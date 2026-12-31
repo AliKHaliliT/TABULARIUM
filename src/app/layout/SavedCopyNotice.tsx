@@ -4,18 +4,24 @@ import { useState } from "react";
 import { m } from "framer-motion";
 import { X } from "lucide-react";
 import { useContent, type SavedCopyNote } from "@/entities/record";
+import { loadRepoState } from "@/features/publish";
 
 // "the profile" for the settings key, the collection's own name otherwise.
 const copyOf = (note: SavedCopyNote) => (note.type === "settings" ? "the profile" : note.type);
 
-// One note's sentence: a refused copy gives way to the published version, a
-// stale one still wins over markdown that has moved on.
-const NoteLine = ({ note }: { note: SavedCopyNote }) => {
+// One note's sentence: a refused copy gives way to the published version, or to
+// the repository's where there is one, and a stale one still wins over markdown
+// that has moved on.
+const NoteLine = ({ note, synced }: { note: SavedCopyNote; synced: boolean }) => {
   const key = <code className="font-mono text-[12px] text-signal">{note.key}</code>;
   return note.kind === "refused" ? (
     <li className="text-sm leading-relaxed text-ink">
-      Your saved copy of {copyOf(note)} didn't pass its check, so the published version is
-      showing. Clear {key} from this browser's storage to remove it.
+      Your saved copy of {copyOf(note)} didn't pass its check, so{" "}
+      {synced ? (
+        <>it is set aside. Fetch latest, on the Site tab, brings it back from the repository.</>
+      ) : (
+        <>the published version is showing. Clear {key} from this browser's storage to remove it.</>
+      )}
       <span className="mt-1 block break-words font-mono text-[11px] text-muted">{note.reason}</span>
     </li>
   ) : (
@@ -28,15 +34,19 @@ const NoteLine = ({ note }: { note: SavedCopyNote }) => {
 
 /**
  * Tells the owner which saved copies in this browser failed their check or
- * outlived the markdown they were made from, and which key to clear. A
- * browser holding none renders nothing.
+ * outlived the markdown they were made from, and what to do about each. A
+ * synced record has its published version in the repository, so there the
+ * panel's own markdown moving on is no news. A browser holding none renders
+ * nothing.
  *
  * @returns The notice, or nothing when every saved copy is current or it was dismissed.
  */
 export const SavedCopyNotice = () => {
   const { savedCopies } = useContent();
   const [dismissed, setDismissed] = useState(false);
-  if (savedCopies.length === 0 || dismissed) return null;
+  const synced = loadRepoState() !== null;
+  const notes = savedCopies.filter((note) => !synced || note.kind === "refused");
+  if (notes.length === 0 || dismissed) return null;
 
   return (
     <m.aside
@@ -58,8 +68,8 @@ export const SavedCopyNotice = () => {
         </button>
       </div>
       <ul className="space-y-3">
-        {savedCopies.map((note) => (
-          <NoteLine key={note.key} note={note} />
+        {notes.map((note) => (
+          <NoteLine key={note.key} note={note} synced={synced} />
         ))}
       </ul>
     </m.aside>

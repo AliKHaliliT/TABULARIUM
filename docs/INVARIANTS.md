@@ -38,8 +38,10 @@ What must stay true about this panel, one row per claim, each bound to the holde
 | The portfolio export round-trips through its file format with the contract fields intact. | `tests/src/features/publish/snapshot.test.ts` "round-trips through the file format with the contract fields intact" | listed cases |
 | A file nobody edited here is never pushed, however its author laid it out. | `tests/src/features/publish/repoSync.test.ts` "leaves nothing to push while nobody has edited" | listed cases |
 | A push never reverts a change the branch gained. | `tests/src/features/publish/repoSync.test.ts` "leaves a change the branch gained for the next fetch and never reverts it" | listed cases |
+| A section this browser holds no readable copy of is neither sent nor deleted by a push, and any sync brings it back whole. | `tests/src/features/publish/repoSync.test.ts` "is neither sent nor deleted by a push when its copy" | listed cases |
 | A pull that cannot read one of its files leaves the record as it was. | `tests/src/features/publish/repoSync.test.ts` "leaves the record as it was when one file cannot be read" | listed cases |
 | A malformed saved identity or palette is refused instead of thrown. | `tests/src/entities/site/identity.test.ts` "rejects malformed payloads instead of throwing" | listed cases |
 | Only a browser holding a saved copy the door refused or found stale shows the saved-copy notice. | review | review |
 | What a sync brings, and what another tab saves, shows in every open form without a reload. | review | review |
+| A synced panel offers no editor for a section it has lost its copy of. | review | review |
 | A text nobody changed in the rich-text editor is saved as it was written. | review | review |

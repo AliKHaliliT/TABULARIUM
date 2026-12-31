@@ -50,6 +50,15 @@ const syncLabel = (state: RepoState | null) =>
     ? `last sync: ${new Date(state.fetchedAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}`
     : "no sync yet";
 
+// What a push did, and what it took instead because this browser held no readable copy of it.
+const pushed = (plan: SyncPlan, sha: string | undefined) => {
+  const sent = plan.localChanges.length + plan.localDeletions.length;
+  const done = sent ? `Pushed ${count(sent, "file")} (${sha?.slice(0, 7)}).` : "Nothing to push.";
+  if (!plan.lost.length) return done;
+  const named = plan.lost.length > 3 ? count(plan.lost.length, "section") : plan.lost.join(", ");
+  return `${done} Taken from the repository, since this browser held no copy: ${named}.`;
+};
+
 const busyIcon = (busy: Task | null, kind: Task, Icon: LucideIcon) =>
   busy === kind ? <Loader2 size={15} className="animate-spin" /> : <Icon size={15} />;
 
@@ -74,6 +83,7 @@ export const RepoSyncCard = () => {
   >({});
   const [message, setMessage] = useState("Update content from TABULARIUM");
   const [confirmAdopt, setConfirmAdopt] = useState(false);
+  const [confirmFirstPush, setConfirmFirstPush] = useState(false);
   const [confirmDisconnect, setConfirmDisconnect] = useState(false);
 
   const onRead = (read: number, total: number) => setNotice(`Reading ${read} of ${count(total, "file")}…`);
@@ -118,11 +128,9 @@ export const RepoSyncCard = () => {
   const doInitialPush = () =>
     run("push", async () => {
       const plan = await planFirstPush(cfg!, onRead);
-      const sent = plan.localChanges.length + plan.localDeletions.length;
-      const result = await pushLocal(cfg!, plan, {}, message);
-      return sent
-        ? `Pushed ${count(sent, "file")} (${result.pushedSha?.slice(0, 7)}).`
-        : "Repository already matches this record.";
+      const result = await pushLocal(cfg!, plan, {}, message, onRead);
+      refresh();
+      return pushed(plan, result.pushedSha);
     });
 
   const doFetch = () =>
@@ -146,11 +154,12 @@ export const RepoSyncCard = () => {
         setPendingPlan({ plan, mode: "push" });
         return null;
       }
-      if (!plan.localChanges.length && !plan.localDeletions.length) {
+      if (!plan.localChanges.length && !plan.localDeletions.length && !plan.lost.length) {
         return "Nothing to push.";
       }
-      const result = await pushLocal(cfg!, plan, {}, message);
-      return `Pushed ${count(plan.localChanges.length + plan.localDeletions.length, "file")} (${result.pushedSha?.slice(0, 7)}).`;
+      const result = await pushLocal(cfg!, plan, {}, message, onRead);
+      refresh();
+      return pushed(plan, result.pushedSha);
     });
 
   const applyResolutions = () =>
@@ -159,7 +168,7 @@ export const RepoSyncCard = () => {
       const result =
         mode === "fetch"
           ? await fetchLatest(cfg!, plan, resolutions, onRead)
-          : await pushLocal(cfg!, plan, resolutions, message);
+          : await pushLocal(cfg!, plan, resolutions, message, onRead);
       setPendingPlan(null);
       refresh();
       return mode === "fetch"
@@ -281,7 +290,7 @@ export const RepoSyncCard = () => {
                   {busyIcon(busy, "adopt", CloudDownload)} Use the repository (replace this record)
                 </button>
                 <button
-                  onClick={doInitialPush}
+                  onClick={() => setConfirmFirstPush(true)}
                   disabled={busy !== null}
                   className="flex items-center gap-1.5 rounded-lg border border-line-strong px-4 py-2 text-sm font-medium text-ink transition-colors hover:border-signal hover:text-signal disabled:opacity-50"
                 >
@@ -420,6 +429,18 @@ export const RepoSyncCard = () => {
           void doAdopt();
         }}
         onCancel={() => setConfirmAdopt(false)}
+      />
+      <ConfirmDialog
+        open={confirmFirstPush}
+        title="Push this record?"
+        message="Each section edited in this browser replaces the repository's, and an entry the repository has there and this record lacks is deleted from it. A section never edited here is taken from the repository instead."
+        confirmLabel="Push to the repository"
+        danger
+        onConfirm={() => {
+          setConfirmFirstPush(false);
+          void doInitialPush();
+        }}
+        onCancel={() => setConfirmFirstPush(false)}
       />
       <ConfirmDialog
         open={confirmDisconnect}

@@ -5,7 +5,8 @@
 // a file a person laid out and the panel's own writing of it say one thing in
 // different bytes. Files only one side touched sync silently; files both sides
 // touched become explicit conflicts the owner resolves per file (keep mine or
-// take theirs). Nothing here ever force-pushes.
+// take theirs). A section this browser holds no readable copy of has no say,
+// since the demo stands in for it here. Nothing here ever force-pushes.
 
 import frontMatter from "front-matter";
 import {
@@ -24,6 +25,9 @@ import {
   SITE_KEYS,
   applyPalette,
   isSiteIdentity,
+  loadStoredOrdering,
+  loadStoredPalette,
+  loadStoredSite,
   saveStoredOrdering,
   saveStoredPalette,
   saveStoredSite,
@@ -69,6 +73,8 @@ export interface SyncPlan {
   local: Record<string, { content: string; sha: string }>;
   base: Pick<RepoState, "files" | "own">;
   conflicts: Conflict[];
+  /** Sections this browser holds no readable copy of. Any sync brings each of them back whole. */
+  lost: string[];
   /** Paths the remote side settles (fetch applies them; push leaves them). */
   remoteChanges: string[];
   /** Local changes and deletions a push would commit. */
@@ -179,10 +185,7 @@ async function readRecord(): Promise<SyncPlan["local"]> {
 /** Compute the three-way picture. Shared by fetch and push; only which side
  *  of it gets applied differs. */
 export async function planSync(cfg: RepoConfig): Promise<SyncPlan> {
-  const { head, remote } = await readBranch(cfg);
-  const { files, own } = loadRepoState() ?? { files: {}, own: {} };
-  const local = await readRecord();
-  return { head, remote, local, base: { files, own }, ...classifyPaths(remote, local, { files, own }) };
+  return compare(await readBranch(cfg), loadRepoState() ?? { files: {}, own: {} });
 }
 
 /** The very first sync with this record as the source. The branch counts as
@@ -195,8 +198,15 @@ export async function planFirstPush(cfg: RepoConfig, onRead?: OnRead): Promise<S
     const writing = ownWritingOf(path, text);
     if (writing !== undefined) own[path] = await gitBlobSha(writing);
   }
-  const local = await readRecord();
-  return { head, remote, local, base: { files: remote, own }, ...classifyPaths(remote, local, { files: remote, own }) };
+  return compare({ head, remote }, { files: remote, own });
+}
+
+// A section without a copy here takes no part. What the demo holds in its place is nobody's edit, and what it lacks
+// nobody deleted.
+async function compare({ head, remote }: Pick<SyncPlan, "head" | "remote">, base: SyncPlan["base"]): Promise<SyncPlan> {
+  const lost = lostSections({ ...base.files, ...remote });
+  const local = without(await readRecord(), unheldSections());
+  return { head, remote, local, base, lost, ...classifyPaths(without(remote, lost), local, base) };
 }
 
 /** Sort each known path by which side moved it since the two last agreed. */
@@ -231,6 +241,44 @@ const pathsOf = (remote: SyncPlan["remote"], local: SyncPlan["local"], base: Syn
 function conflictKind(l: string | undefined, r: string | undefined): Conflict["kind"] {
   return !l ? "local-delete" : !r ? "remote-delete" : "edit";
 }
+
+// --- what this browser holds ---------------------------------------------------
+
+// The sections this browser holds no readable copy of, each named by its folder or its file under src/content.
+const unheldSections = (): string[] => [
+  ...PORTFOLIO_CONTENT_TYPES.filter((type) => !ContentService.holds(type)).map((type) => TYPE_DIRS[type]),
+  ...[...SETTINGS_FILES].filter(([, { held }]) => !held()).map(([path]) => path.slice(CONTENT_PREFIX.length)),
+];
+
+// Those of them a sync can bring, which leaves out a settings file the branch never held.
+function lostSections(files: Record<string, string>): string[] {
+  const brought = [...Object.values(TYPE_DIRS), ...wholeOf(files).map((path) => path.slice(CONTENT_PREFIX.length))];
+  return unheldSections().filter((section) => brought.includes(section));
+}
+
+/**
+ * Tells whether a synced browser has lost its copy of a section, so that the
+ * demo is all the panel could show of it.
+ *
+ * @param section - The folder or the settings file, as named under src/content.
+ *
+ * @returns False before a first sync, when the demo is where the owner starts.
+ */
+export function isLost(section: string): boolean {
+  const state = loadRepoState();
+  return state !== null && lostSections(state.files).includes(section);
+}
+
+const isWithin = (path: string, sections: string[]): boolean =>
+  sections.some((section) => path === `${CONTENT_PREFIX}${section}` || path.startsWith(`${CONTENT_PREFIX}${section}/`));
+
+const without = <T>(side: Record<string, T>, sections: string[]): Record<string, T> =>
+  Object.fromEntries(Object.entries(side).filter(([path]) => !isWithin(path, sections)));
+
+const filesOfLost = ({ remote, lost }: SyncPlan): string[] => wholeOf(remote).filter((path) => isWithin(path, lost));
+
+const collectionsOfLost = ({ lost }: SyncPlan): PortfolioContentType[] =>
+  PORTFOLIO_CONTENT_TYPES.filter((type) => lost.includes(TYPE_DIRS[type]));
 
 // --- reading the remote side ---------------------------------------------------
 
@@ -300,40 +348,57 @@ interface ReadSettings {
 
 const ORDERING_PATH = "src/content/settings/ordering.json";
 
-/** Each settings seed with the way its text is read, once it is fetched. */
-const SETTINGS_FILES = new Map<string, (text: string, path: string) => ReadSettings>([
+/** One settings seed: whether this browser holds a readable copy of it, and the way its text is read once it is fetched. */
+interface SettingsFile {
+  held: () => boolean;
+  read: (text: string, path: string) => ReadSettings;
+}
+
+const SETTINGS_FILES = new Map<string, SettingsFile>([
   [
     "src/content/settings/site.json",
-    (text, path) => {
-      const needs = `it needs ${SITE_KEYS.join(", ")}, each of them a text`;
-      const site = readJson(path, text, needs, isSiteIdentity);
-      return { own: toSiteSeedFileJson(site), keep: () => saveStoredSite(site) };
+    {
+      held: () => loadStoredSite() !== null,
+      read: (text, path) => {
+        const needs = `it needs ${SITE_KEYS.join(", ")}, each of them a text`;
+        const site = readJson(path, text, needs, isSiteIdentity);
+        return { own: toSiteSeedFileJson(site), keep: () => saveStoredSite(site) };
+      },
     },
   ],
   [
     "src/content/settings/palette.json",
-    (text, path) => {
-      const palette = readJson(path, text, "it needs a light and a dark palette", isPalette);
-      const keep = () => {
-        saveStoredPalette(palette);
-        applyPalette(palette);
-      };
-      return { own: toPaletteSeedFileJson(palette), keep };
+    {
+      held: () => loadStoredPalette() !== null,
+      read: (text, path) => {
+        const palette = readJson(path, text, "it needs a light and a dark palette", isPalette);
+        const keep = () => {
+          saveStoredPalette(palette);
+          applyPalette(palette);
+        };
+        return { own: toPaletteSeedFileJson(palette), keep };
+      },
     },
   ],
   [
     ORDERING_PATH,
-    (text) => {
-      const ordering = readOrdering(text);
-      return { own: toOrderingSeedFileJson(ordering), keep: () => saveStoredOrdering(ordering) };
+    {
+      held: () => loadStoredOrdering() !== null,
+      read: (text) => {
+        const ordering = readOrdering(text);
+        return { own: toOrderingSeedFileJson(ordering), keep: () => saveStoredOrdering(ordering) };
+      },
     },
   ],
   [
     "src/content/settings/profile.md",
-    (text, path) => {
-      const { attributes, body } = readFrontmatter(path, text);
-      const profile = { id: "profile", type: "settings", ...attributes, body } as unknown as UserSettings;
-      return { own: toMarkdownFile(profile), keep: () => ContentService.saveSettings(profile) };
+    {
+      held: () => ContentService.holds("settings"),
+      read: (text, path) => {
+        const { attributes, body } = readFrontmatter(path, text);
+        const profile = { id: "profile", type: "settings", ...attributes, body } as unknown as UserSettings;
+        return { own: toMarkdownFile(profile), keep: () => ContentService.saveSettings(profile) };
+      },
     },
   ],
 ]);
@@ -351,7 +416,7 @@ function readOrdering(text: string): OrderingConfig {
 // A settings file the branch lacks says nothing, except that a site without an ordering orders every section by default.
 function readSettings(path: string, text: string | null): ReadSettings | null {
   const held = text ?? (path === ORDERING_PATH ? "{}" : null);
-  return held === null ? null : SETTINGS_FILES.get(path)!(held, path);
+  return held === null ? null : SETTINGS_FILES.get(path)!.read(held, path);
 }
 
 // Every file a first sync looks at: what the branch holds, and the ordering, whose absence says something too.
@@ -377,11 +442,11 @@ async function readFiles(
 
 /** Reads files into what the record will hold, and gives back this panel's own
  *  writing of each beside the write that keeps them all. A collection is
- *  rewritten once, and whole says the branch's items are all there are. */
-function readInto(texts: Map<string, string | null>, whole: boolean): { own: Map<string, string>; keep: () => void } {
+ *  rewritten once, and whole names those whose every item is the branch's. */
+function readInto(texts: Map<string, string | null>, whole: readonly PortfolioContentType[]): { own: Map<string, string>; keep: () => void } {
   const own = new Map<string, string>();
   const collections = new Map<PortfolioContentType, Map<string, AnyContentItem | null>>();
-  for (const type of whole ? PORTFOLIO_CONTENT_TYPES : []) collections.set(type, new Map());
+  for (const type of whole) collections.set(type, new Map());
   const settings: (() => void)[] = [];
 
   for (const [path, text] of texts) {
@@ -398,7 +463,7 @@ function readInto(texts: Map<string, string | null>, whole: boolean): { own: Map
   }
 
   const keep = () => {
-    for (const [type, changes] of collections) rebuildCollection(type, changes, whole);
+    for (const [type, changes] of collections) rebuildCollection(type, changes, whole.includes(type));
     for (const store of settings) store();
   };
   return { own, keep };
@@ -408,7 +473,7 @@ function readInto(texts: Map<string, string | null>, whole: boolean): { own: Map
 // already say, so it has no such writing and the push replaces it.
 function ownWritingOf(path: string, text: string | null): string | undefined {
   try {
-    return readInto(new Map([[path, text]]), false).own.get(path);
+    return readInto(new Map([[path, text]]), []).own.get(path);
   } catch {
     return undefined;
   }
@@ -466,7 +531,7 @@ export interface SyncResult {
  *  the repo's seed files and adopt its head as the base. */
 export async function adoptRemote(cfg: RepoConfig, onRead?: OnRead): Promise<SyncResult> {
   const { head, remote } = await readBranch(cfg);
-  const { own, keep } = readInto(await readFiles(cfg, remote, wholeOf(remote), onRead), true);
+  const { own, keep } = readInto(await readFiles(cfg, remote, wholeOf(remote), onRead), PORTFOLIO_CONTENT_TYPES);
   keep();
   const shas: Record<string, string> = {};
   for (const [path, text] of own) shas[path] = await gitBlobSha(text);
@@ -483,8 +548,8 @@ export async function fetchLatest(
   onRead?: OnRead
 ): Promise<SyncResult> {
   const theirs = plan.conflicts.filter((c) => resolutions[c.path] === "theirs").map((c) => c.path);
-  const take = [...plan.remoteChanges, ...theirs];
-  const { own, keep } = readInto(await readFiles(cfg, plan.remote, take, onRead), false);
+  const take = [...plan.remoteChanges, ...theirs, ...filesOfLost(plan)];
+  const { own, keep } = readInto(await readFiles(cfg, plan.remote, take, onRead), collectionsOfLost(plan));
   keep();
 
   const base = await settle(plan, take.map((path) => [path, { sha: plan.remote[path], own: own.get(path) }]));
@@ -496,18 +561,20 @@ export async function fetchLatest(
 }
 
 /** Push: commit the local side everywhere it is the settled one, plus the
- *  user's per-conflict choices; conflicts resolved "theirs" are applied
- *  locally instead, and what only the branch changed is left for a fetch.
+ *  user's per-conflict choices; conflicts resolved "theirs" and the sections
+ *  lost here are applied locally instead, and what else only the branch
+ *  changed is left for a fetch.
  *  Never forces: if the branch moves mid-push, GitHub rejects the ref update
  *  and the caller re-plans. */
 export async function pushLocal(
   cfg: RepoConfig,
   plan: SyncPlan,
   resolutions: Record<string, Resolution>,
-  message: string
+  message: string,
+  onRead?: OnRead
 ): Promise<SyncResult> {
   const { changes, deletions, takeTheirs } = splitForPush(plan, resolutions);
-  const { own, keep } = readInto(await readFiles(cfg, plan.remote, takeTheirs), false);
+  const { own, keep } = readInto(await readFiles(cfg, plan.remote, takeTheirs, onRead), collectionsOfLost(plan));
 
   let pushedSha = plan.head.commitSha;
   if (changes.length || deletions.length) {
@@ -535,11 +602,11 @@ export async function pushLocal(
   return { applied: takeTheirs.length, pushedSha };
 }
 
-/** What a push commits, and the conflicts it takes from the branch instead. */
+/** What a push commits, and what it takes from the branch instead. */
 function splitForPush(plan: SyncPlan, resolutions: Record<string, Resolution>) {
   const changes: { path: string; content: string }[] = [];
   const deletions: string[] = [];
-  const takeTheirs: string[] = [];
+  const takeTheirs = filesOfLost(plan);
 
   for (const path of plan.localChanges) changes.push({ path, content: plan.local[path].content });
   for (const path of plan.localDeletions) deletions.push(path);

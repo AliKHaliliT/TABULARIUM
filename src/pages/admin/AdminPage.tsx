@@ -5,6 +5,7 @@ import type { AdminTab } from "@/features/edit-record";
 import { SettingsTab } from "./SettingsTab";
 import { ProfileTab, SkillsTab } from "@/features/edit-settings";
 import { AppearanceTab } from "@/features/appearance";
+import { LostSection, TYPE_DIRS, isLost } from "@/features/publish";
 import { EditModal, EditDraft, newItemDraft } from "@/features/edit-record";
 import { ConfirmDialog } from "@/shared/ui";
 import { ContentService, useContent, AnyContentItem, ContentType } from "@/entities/record";
@@ -37,6 +38,14 @@ const TAB_TO_CONTENT_TYPE: Record<
     blog:         "blog",
     updates:      "updates",
   };
+
+/** What each tab edits, by its folder or its file under src/content. */
+const TAB_TO_SECTION: Record<Exclude<AdminTab, "settings">, string> = {
+  ...TYPE_DIRS,
+  profile: "settings/profile.md",
+  skills: "settings/profile.md",
+  appearance: "settings/palette.json",
+};
 
 // A list row's subtitle is the first of these fields that holds a value.
 const SUBTITLE_FIELDS = [
@@ -194,6 +203,8 @@ export const Admin = () => {
 
       {activeTab === "settings" ? (
         <SettingsTab />
+      ) : isLost(TAB_TO_SECTION[activeTab]) ? (
+        <LostSection section={TAB_TO_SECTION[activeTab]} />
       ) : activeTab === "profile" ? (
         <ProfileTab />
       ) : activeTab === "skills" ? (

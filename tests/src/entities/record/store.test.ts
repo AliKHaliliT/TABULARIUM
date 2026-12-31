@@ -88,6 +88,31 @@ describe("ContentService.getAll", () => {
   });
 });
 
+describe("ContentService.holds", () => {
+  it("is false while the seed is what a read gives, with no copy saved or with one refused", () => {
+    expect(ContentService.holds("books")).toBe(false);
+    store.set("os_content_books", "{not json");
+    expect(ContentService.holds("books")).toBe(false);
+    expect(ContentService.holds("settings")).toBe(false);
+    store.set("os_settings", JSON.stringify({ id: "profile", type: "books" }));
+    expect(ContentService.holds("settings")).toBe(false);
+  });
+
+  it("is true for a copy that reads, an emptied collection among them", () => {
+    ContentService.save("books", []);
+    expect(ContentService.holds("books")).toBe(true);
+    ContentService.saveSettings(loadSettings());
+    expect(ContentService.holds("settings")).toBe(true);
+  });
+
+  it("is true for a stale copy, and leaves it named", () => {
+    store.set("os_content_books", JSON.stringify([book]));
+    store.set("os_content_seed_books", "some-older-fingerprint");
+    expect(ContentService.holds("books")).toBe(true);
+    expect(noteFor("os_content_books")?.kind).toBe("stale");
+  });
+});
+
 describe("ContentService settings", () => {
   it("serves the settings seed when localStorage is empty", () => {
     expect(ContentService.getSettings()).toEqual(loadSettings());

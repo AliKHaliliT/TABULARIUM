@@ -62,6 +62,26 @@ function honor<T>(key: string, type: ContentType, stored: string, check: (value:
   }
 }
 
+// A collection's saved copy once it has passed its check, or null when none is saved or the check refused it. One that
+// outlived a changed seed is given all the same and noted as stale.
+function savedItems(type: ContentType): AnyContentItem[] | null {
+  const key = `${STORAGE_PREFIX}${type}`;
+  const stored = savedCopy(key);
+  notes.delete(key);
+  if (!stored) return null;
+  const items = honor(key, type, stored, (value) => validateItems(value, type, `localStorage "${key}"`));
+  if (items && seedChangedSince(type)) notes.set(key, { key, type, kind: "stale", reason: "" });
+  return items;
+}
+
+// The same for the profile, which no seed shadows.
+function savedProfile(): UserSettings | null {
+  const stored = savedCopy(SETTINGS_KEY);
+  notes.delete(SETTINGS_KEY);
+  if (!stored) return null;
+  return honor(SETTINGS_KEY, "settings", stored, (value) => validateSettings(value, `localStorage "${SETTINGS_KEY}"`));
+}
+
 /**
  * The record's store: bundled markdown, optionally shadowed by this browser.
  *
@@ -82,16 +102,7 @@ export const ContentService = {
    *   `savedCopies` and does not reach the caller, and one that outlived a
    *   changed seed is served and noted as stale.
    */
-  getAll: (type: ContentType): AnyContentItem[] => {
-    const key = `${STORAGE_PREFIX}${type}`;
-    const stored = savedCopy(key);
-    notes.delete(key);
-    if (!stored) return loadInitialData(type);
-    const items = honor(key, type, stored, (value) => validateItems(value, type, `localStorage "${key}"`));
-    if (items === null) return loadInitialData(type);
-    if (seedChangedSince(type)) notes.set(key, { key, type, kind: "stale", reason: "" });
-    return items;
-  },
+  getAll: (type: ContentType): AnyContentItem[] => savedItems(type) ?? loadInitialData(type),
 
   /**
    * Reads the owner profile, preferring this browser's override.
@@ -99,14 +110,17 @@ export const ContentService = {
    * @returns The stored profile when it satisfies the contract, otherwise the
    *   committed seed; a broken one is noted for `savedCopies`.
    */
-  getSettings: (): UserSettings => {
-    const stored = savedCopy(SETTINGS_KEY);
-    notes.delete(SETTINGS_KEY);
-    const settings = stored
-      ? honor(SETTINGS_KEY, "settings", stored, (value) => validateSettings(value, `localStorage "${SETTINGS_KEY}"`))
-      : null;
-    return settings ?? loadSettings();
-  },
+  getSettings: (): UserSettings => savedProfile() ?? loadSettings(),
+
+  /**
+   * Tells a copy of the owner's from the committed seed that is read without one.
+   *
+   * @param type - The collection to ask about, or "settings" for the profile.
+   *
+   * @returns True while this browser holds a copy that satisfies the contract,
+   *   an empty collection among them.
+   */
+  holds: (type: ContentType): boolean => (type === "settings" ? savedProfile() : savedItems(type)) !== null,
 
   /**
    * Names every saved copy the latest reads set aside or found stale, so the

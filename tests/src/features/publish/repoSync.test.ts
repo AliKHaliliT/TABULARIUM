@@ -1,14 +1,14 @@
 // Pins the repository sync: a push carries what was edited here and nothing
-// else, a fetch brings what the branch gained, and neither forgets what the
-// other side did. GitHub is a branch held in memory, answering the endpoints
-// the panel's client speaks to, and its files are laid out by hand, the way a
-// person writes them and the panel would not.
+// else, a fetch brings what the branch gained, neither forgets what the other
+// side did, and the demo is never taken for the record. GitHub is a branch held
+// in memory, answering the endpoints the panel's client speaks to, and its files
+// are laid out by hand, the way a person writes them and the panel would not.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installLocalStorageMock } from "@/shared/testing/localStorageMock";
-import { adoptRemote, fetchLatest, loadRepoState, planFirstPush, planSync, pushLocal } from "@/features/publish/repoSync";
-import { ContentService, type AnyContentItem, type ContentType } from "@/entities/record";
-import { currentOrdering, currentSite, saveStoredOrdering } from "@/entities/site";
+import { adoptRemote, fetchLatest, isLost, loadRepoState, planFirstPush, planSync, pushLocal } from "@/features/publish/repoSync";
+import { ContentService, loadInitialData, type AnyContentItem, type ContentType } from "@/entities/record";
+import { currentOrdering, currentSite, loadStoredPalette, saveStoredOrdering } from "@/entities/site";
 import { gitBlobSha } from "@/shared/api";
 
 const CONFIG = { owner: "o", repo: "r", branch: "main", token: "t" };
@@ -343,6 +343,88 @@ describe("a first push", () => {
     localStorage.removeItem("os_repo_state");
     branch.write(POST, '---\ntitle: "First "light""\n---\n');
     expect((await planFirstPush(CONFIG)).localChanges).toEqual([POST]);
+  });
+});
+
+// Where this browser holds no readable copy of a section the panel shows the demo's, which is nobody's edit.
+describe("a section this browser holds no readable copy of", () => {
+  const ways: [string, () => void][] = [
+    ["is gone", () => localStorage.removeItem("os_content_projects")],
+    ["is refused", () => localStorage.setItem("os_content_projects", JSON.stringify([{ id: 1, title: "Names no collection" }]))],
+  ];
+  const slugs = (type: ContentType) => items(type).map(({ slug }) => slug).sort();
+  const allOfBranch = () => {
+    expect(slugs("projects")).toEqual(["compass", "lantern"]);
+    expect(slugs("blog")).toEqual(["first-light"]);
+    expect(currentSite().name).toBe("HARBOR");
+  };
+
+  it.each(ways)("is neither sent nor deleted by a push when its copy %s, and comes back whole", async (_, lose) => {
+    await adoptRemote(CONFIG);
+    lose();
+    expect(items("projects")).toEqual(loadInitialData("projects"));
+    editItem("posts", "tides", { title: "High tides" });
+    expect(await planSync(CONFIG)).toMatchObject({ ...NOTHING, localChanges: [NOTE], lost: ["projects"] });
+    await push();
+    expect(branch.commits).toEqual([[NOTE]]);
+    allOfBranch();
+    expect(await changesOf()).toEqual(NOTHING);
+  });
+
+  it.each(ways)("comes back whole with a fetch when its copy %s, beside an edit made elsewhere", async (_, lose) => {
+    await adoptRemote(CONFIG);
+    lose();
+    editItem("posts", "tides", { title: "High tides" });
+    await fetchLatest(CONFIG, await planSync(CONFIG), {});
+    allOfBranch();
+    expect(await changesOf()).toEqual({ ...NOTHING, localChanges: [NOTE] });
+  });
+
+  it.each([
+    ["os_settings", () => ContentService.getSettings().name, "Wren"],
+    ["os_site", () => currentSite().name, "HARBOR"],
+    ["os_palette", () => loadStoredPalette()?.light.background, "#fff"],
+    ["os_ordering", () => currentOrdering(), {}],
+  ])("is neither sent nor deleted when it is the settings file kept in %s", async (key, read, expected) => {
+    await adoptRemote(CONFIG);
+    localStorage.removeItem(key);
+    await push();
+    expect(branch.commits).toEqual([]);
+    expect(read()).toEqual(expected);
+    expect(await changesOf()).toEqual(NOTHING);
+  });
+
+  it("is brought by a first push instead of being pushed, so a browser that edited nothing sends nothing", async () => {
+    await pushLocal(CONFIG, await planFirstPush(CONFIG), {}, "First push");
+    expect(branch.commits).toEqual([]);
+    allOfBranch();
+    expect(await changesOf()).toEqual(NOTHING);
+  });
+
+  it("leaves a first push to what was edited here", async () => {
+    ContentService.save("blog", [{ id: "x", slug: "dawn", type: "blog", title: "Dawn", date: "2026-03-01", body: "" } as unknown as AnyContentItem]);
+    await pushLocal(CONFIG, await planFirstPush(CONFIG), {}, "First push");
+    expect(branch.commits).toEqual([["src/content/blog/dawn.md", POST]]);
+    expect(slugs("projects")).toEqual(["compass", "lantern"]);
+    expect(await changesOf()).toEqual(NOTHING);
+  });
+
+  it("is lost once the two sides have synced, until a sync brings it back", async () => {
+    expect(isLost("projects")).toBe(false);
+    await adoptRemote(CONFIG);
+    expect(isLost("projects")).toBe(false);
+    localStorage.removeItem("os_content_projects");
+    expect(isLost("projects")).toBe(true);
+    expect(isLost("blog")).toBe(false);
+    await fetchLatest(CONFIG, await planSync(CONFIG), {});
+    expect(isLost("projects")).toBe(false);
+  });
+
+  it("is no loss where the branch never held the file either, and the demo's is not sent for it", async () => {
+    branch.write(PALETTE, null);
+    await adoptRemote(CONFIG);
+    expect(isLost("settings/palette.json")).toBe(false);
+    expect(await changesOf()).toEqual(NOTHING);
   });
 });
 
