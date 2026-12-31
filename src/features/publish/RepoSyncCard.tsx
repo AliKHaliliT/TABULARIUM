@@ -15,6 +15,7 @@ import {
   fetchLatest,
   loadRepoConfig,
   loadRepoState,
+  planFirstPush,
   planSync,
   pushLocal,
   saveRepoConfig,
@@ -94,8 +95,7 @@ export const RepoSyncCard = () => {
 
   const doAdopt = () =>
     run("adopt", async () => {
-      const plan = await planSync(cfg!, { assumeBase: "remote" });
-      const result = await adoptRemote(cfg!, plan);
+      const result = await adoptRemote(cfg!);
       setHasBase(true);
       refresh();
       return `Fetched ${result.applied} files; the repository is now the record.`;
@@ -103,7 +103,7 @@ export const RepoSyncCard = () => {
 
   const doInitialPush = () =>
     run("push", async () => {
-      const plan = await planSync(cfg!, { assumeBase: "remote" });
+      const plan = await planFirstPush(cfg!);
       if (!plan.localChanges.length && !plan.localDeletions.length) {
         setHasBase(true);
         return "Repository already matches this record.";

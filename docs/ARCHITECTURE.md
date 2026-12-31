@@ -154,17 +154,22 @@ localStorage. `shared/api/github.ts` is the thin API client, the one module that
 HTTP; `features/publish/repoSync.ts` is the engine. A connect first validates that the target actually is a VITA (it must
 carry `src/content/settings/site.json` and `profile.md`) and refuses anything else.
 
-Sync is a per-file three-way merge. The blob shas recorded at the last fetch or push are
-the base, the serialized local record is ours, the branch head is theirs; local blob shas
-are computed in the browser (git's own `blob` hash via WebCrypto), so planning needs no
-downloads. Files only one side touched sync silently; files both sides touched surface in
-the UI as conflicts resolved per file (keep mine or take theirs), covering the
-edited-here-deleted-there cases too. Pushes go through the Git Data API as one atomic
+Sync is a per-file three-way merge. The serialized local record is ours and the branch head
+is theirs. The base recorded at the last fetch or push holds two shas a path, the branch's
+blob and the panel's own writing of the same file, so each side is measured against its own
+last copy and a file nobody edited is left as its author laid it out, under
+[decision 0030, Measure each side of a sync against its own last copy](decisions/0030-measure-each-side-of-a-sync-against-its-own-last-copy.md).
+Local shas are computed in the browser (git's own `blob` hash via WebCrypto), so planning
+needs no downloads. Files only one side touched sync silently; files both sides touched
+surface in the UI as conflicts resolved per file (keep mine or take theirs), covering the
+edited-here-deleted-there cases too. Every sync reads and checks what it needs before it
+changes anything, so a read that fails leaves both sides as they were. Pushes go through the Git Data API as one atomic
 commit and never force. If the branch moves mid-push, GitHub rejects the ref update and
 the user fetches first. Files under `src/content` that the panel does not model are
 invisible to sync and can never be deleted by a push. The first connect has no base, so
 the owner picks a direction explicitly: adopt the repository (replace the local record) or
-push the local record wholesale.
+push the local record, which reads the branch first and leaves every file that already says
+the same.
 
 ## The zip bundle
 
@@ -196,7 +201,7 @@ nothing and a short one fails a sound suite on a busy machine.
 
 The suites here are characterization and unit tests over the content loader, the record's
 door and labels, the seed files it writes, the record editor's draft, the publish exports, the
-identity and palette seeds, and the text and month libraries. The reasoning behind the rules is recorded in
+repository sync, the identity and palette seeds, and the text and month libraries. The reasoning behind the rules is recorded in
 [decision 0010, Adopt the style's test contract](decisions/0010-adopt-the-styles-test-contract.md),
 and the rules themselves are owned by the style.
 
