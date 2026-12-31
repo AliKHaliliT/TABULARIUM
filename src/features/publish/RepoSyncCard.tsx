@@ -21,23 +21,36 @@ import {
   saveRepoConfig,
   validateVitaRepo,
   type Conflict,
+  type RepoState,
   type Resolution,
   type SyncPlan,
 } from "./repoSync";
 import { useContent } from "@/entities/record";
 import { ConfirmDialog } from "@/shared/ui";
 
-type Busy = null | "connect" | "fetch" | "push" | "adopt";
+type Task = "connect" | "fetch" | "push" | "adopt";
+
+/** What the card says from the moment a task starts, until there is something to count or to report. */
+const STARTED: Record<Task, string> = {
+  connect: "Checking the repository…",
+  fetch: "Looking for changes…",
+  push: "Working out what changed…",
+  adopt: "Reading the repository…",
+};
 
 const inputCls =
   "w-full rounded-lg border border-line bg-well px-3 py-2 text-sm text-ink outline-none focus:border-signal";
 
 const fileLabel = (path: string) => path.replace(/^src\/content\//, "");
 
-const baseLabel = (hasBase: boolean) =>
-  hasBase ? `base: ${loadRepoState()?.fetchedAt.slice(0, 16).replace("T", " ") ?? ""}` : "no sync yet";
+const count = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
-const busyIcon = (busy: Busy, kind: NonNullable<Busy>, Icon: LucideIcon) =>
+const syncLabel = (state: RepoState | null) =>
+  state
+    ? `last sync: ${new Date(state.fetchedAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}`
+    : "no sync yet";
+
+const busyIcon = (busy: Task | null, kind: Task, Icon: LucideIcon) =>
   busy === kind ? <Loader2 size={15} className="animate-spin" /> : <Icon size={15} />;
 
 /**
@@ -47,10 +60,11 @@ const busyIcon = (busy: Busy, kind: NonNullable<Busy>, Icon: LucideIcon) =>
  */
 export const RepoSyncCard = () => {
   const { refresh } = useContent();
-  const [cfg, setCfg] = useState<RepoConfig | null>(loadRepoConfig);
-  const [hasBase, setHasBase] = useState<boolean>(() => loadRepoState() !== null);
+  // Read from the browser on every render, so a sync made here or in another tab shows as soon as it is done.
+  const cfg = loadRepoConfig();
+  const synced = loadRepoState();
   const [form, setForm] = useState({ owner: "", repo: "", branch: "main", token: "" });
-  const [busy, setBusy] = useState<Busy>(null);
+  const [busy, setBusy] = useState<Task | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [pendingPlan, setPendingPlan] = useState<{ plan: SyncPlan; mode: "fetch" | "push" } | null>(null);
@@ -62,14 +76,16 @@ export const RepoSyncCard = () => {
   const [confirmAdopt, setConfirmAdopt] = useState(false);
   const [confirmDisconnect, setConfirmDisconnect] = useState(false);
 
-  const run = async (kind: Busy, work: () => Promise<string | null>) => {
+  const onRead = (read: number, total: number) => setNotice(`Reading ${read} of ${count(total, "file")}…`);
+
+  const run = async (kind: Task, work: () => Promise<string | null>) => {
     setBusy(kind);
     setError(null);
-    setNotice(null);
+    setNotice(STARTED[kind]);
     try {
-      const note = await work();
-      if (note) setNotice(note);
+      setNotice(await work());
     } catch (e) {
+      setNotice(null);
       setError(e instanceof Error ? e.message : "Something went wrong.");
     } finally {
       setBusy(null);
@@ -89,28 +105,24 @@ export const RepoSyncCard = () => {
       }
       await validateVitaRepo(next);
       saveRepoConfig(next);
-      setCfg(next);
-      return "Connected. Pick a starting direction below.";
+      return "Connected. Now pick which side to start from.";
     });
 
   const doAdopt = () =>
     run("adopt", async () => {
-      const result = await adoptRemote(cfg!);
-      setHasBase(true);
+      const result = await adoptRemote(cfg!, onRead);
       refresh();
-      return `Fetched ${result.applied} files; the repository is now the record.`;
+      return `Fetched ${count(result.applied, "file")}; the repository is now the record.`;
     });
 
   const doInitialPush = () =>
     run("push", async () => {
-      const plan = await planFirstPush(cfg!);
-      if (!plan.localChanges.length && !plan.localDeletions.length) {
-        setHasBase(true);
-        return "Repository already matches this record.";
-      }
+      const plan = await planFirstPush(cfg!, onRead);
+      const sent = plan.localChanges.length + plan.localDeletions.length;
       const result = await pushLocal(cfg!, plan, {}, message);
-      setHasBase(true);
-      return `Pushed ${plan.localChanges.length + plan.localDeletions.length} files (${result.pushedSha?.slice(0, 7)}).`;
+      return sent
+        ? `Pushed ${count(sent, "file")} (${result.pushedSha?.slice(0, 7)}).`
+        : "Repository already matches this record.";
     });
 
   const doFetch = () =>
@@ -121,11 +133,9 @@ export const RepoSyncCard = () => {
         setPendingPlan({ plan, mode: "fetch" });
         return null;
       }
-      const result = await fetchLatest(cfg!, plan, {});
+      const result = await fetchLatest(cfg!, plan, {}, onRead);
       refresh();
-      return result.applied
-        ? `Fetched ${result.applied} changed files.`
-        : "Already up to date.";
+      return result.applied ? `Fetched ${count(result.applied, "changed file")}.` : "Already up to date.";
     });
 
   const doPush = () =>
@@ -140,7 +150,7 @@ export const RepoSyncCard = () => {
         return "Nothing to push.";
       }
       const result = await pushLocal(cfg!, plan, {}, message);
-      return `Pushed ${plan.localChanges.length + plan.localDeletions.length} files (${result.pushedSha?.slice(0, 7)}).`;
+      return `Pushed ${count(plan.localChanges.length + plan.localDeletions.length, "file")} (${result.pushedSha?.slice(0, 7)}).`;
     });
 
   const applyResolutions = () =>
@@ -148,19 +158,17 @@ export const RepoSyncCard = () => {
       const { plan, mode } = pendingPlan!;
       const result =
         mode === "fetch"
-          ? await fetchLatest(cfg!, plan, resolutions)
+          ? await fetchLatest(cfg!, plan, resolutions, onRead)
           : await pushLocal(cfg!, plan, resolutions, message);
       setPendingPlan(null);
       refresh();
       return mode === "fetch"
-        ? `Fetched with ${plan.conflicts.length} conflicts resolved.`
-        : `Pushed with ${plan.conflicts.length} conflicts resolved (${result.pushedSha?.slice(0, 7) ?? "no commit"}).`;
+        ? `Fetched with ${count(plan.conflicts.length, "conflict")} resolved.`
+        : `Pushed with ${count(plan.conflicts.length, "conflict")} resolved (${result.pushedSha?.slice(0, 7) ?? "no commit"}).`;
     });
 
   const disconnect = () => {
     clearRepoConnection();
-    setCfg(null);
-    setHasBase(false);
     setPendingPlan(null);
     setNotice("Disconnected. The local record stays as it is.");
   };
@@ -256,10 +264,10 @@ export const RepoSyncCard = () => {
             <span className="rounded border border-line-strong px-2 py-1">
               {cfg.owner}/{cfg.repo} · {cfg.branch}
             </span>
-            <span>{baseLabel(hasBase)}</span>
+            <span>{syncLabel(synced)}</span>
           </div>
 
-          {!hasBase ? (
+          {!synced ? (
             <div className="space-y-3 rounded-lg border border-dashed border-line-strong p-4">
               <p className="text-sm text-muted">
                 First sync: pick which side is the record right now.
@@ -270,14 +278,14 @@ export const RepoSyncCard = () => {
                   disabled={busy !== null}
                   className="flex items-center gap-1.5 rounded-lg bg-ink px-4 py-2 text-sm font-medium text-surface transition-opacity hover:opacity-90 disabled:opacity-50"
                 >
-                  <CloudDownload size={15} /> Use the repository (replace this record)
+                  {busyIcon(busy, "adopt", CloudDownload)} Use the repository (replace this record)
                 </button>
                 <button
                   onClick={doInitialPush}
                   disabled={busy !== null}
                   className="flex items-center gap-1.5 rounded-lg border border-line-strong px-4 py-2 text-sm font-medium text-ink transition-colors hover:border-signal hover:text-signal disabled:opacity-50"
                 >
-                  <CloudUpload size={15} /> Use this record (push it to the repository)
+                  {busyIcon(busy, "push", CloudUpload)} Use this record (push it to the repository)
                 </button>
               </div>
             </div>
@@ -314,8 +322,7 @@ export const RepoSyncCard = () => {
           {pendingPlan && (
             <div className="space-y-3 rounded-lg border border-signal/60 p-4">
               <p className="text-sm font-medium text-ink">
-                {pendingPlan.plan.conflicts.length} file
-                {pendingPlan.plan.conflicts.length === 1 ? "" : "s"} changed on both sides.
+                {count(pendingPlan.plan.conflicts.length, "file")} changed on both sides.
                 Choose per file, then apply.
               </p>
               <div className="max-h-64 space-y-2 overflow-y-auto pr-1">

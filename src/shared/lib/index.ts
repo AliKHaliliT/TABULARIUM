@@ -7,6 +7,7 @@ export { safeSetItem } from "./storage";
 export type { ProfileLink } from "./text";
 export { countryCode, excerpt, firstLine, hostLabel, obfuscateEmail, parseProfileLinks, stripMarkdown } from "./text";
 export { useScrollLock } from "./useScrollLock";
+export { useStoredForm } from "./useStoredForm";
 export { cn, formatDateForInput, generateId } from "./utils";
 export type { ZipEntry } from "./zip";
 export { buildZip } from "./zip";

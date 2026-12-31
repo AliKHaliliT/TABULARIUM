@@ -96,7 +96,11 @@ the seed; clearing browser storage resets everything, which is intentional. Save
 fingerprint of the bundled seed, so a rebuild that changes shadowed markdown is caught on the
 next read, and the shell names the key to clear in a notice while the saved copy still wins.
 All writes go through `safeSetItem` (`src/shared/lib/storage.ts`), where a refused write
-raises a one-time alert.
+raises a one-time alert. A form reads what it edits through `useStoredForm` each time it is
+drawn and starts over when the stored value is another one, and `src/app/OtherTabs.tsx` reads
+the record again when another tab writes, so a sync or a save shows in every tab without a
+reload, under
+[decision 0031, Let the screen follow what the browser stores](decisions/0031-let-the-screen-follow-what-the-browser-stores.md).
 
 ## The record boundary
 
@@ -201,7 +205,8 @@ nothing and a short one fails a sound suite on a busy machine.
 
 The suites here are characterization and unit tests over the content loader, the record's
 door and labels, the seed files it writes, the record editor's draft, the publish exports, the
-repository sync, the identity and palette seeds, and the text and month libraries. The reasoning behind the rules is recorded in
+repository sync, the identity and palette seeds, and the text and month libraries. The
+reasoning behind the rules is recorded in
 [decision 0010, Adopt the style's test contract](decisions/0010-adopt-the-styles-test-contract.md),
 and the rules themselves are owned by the style.
 

@@ -83,13 +83,17 @@ export function toSeedFileJson(site: SiteIdentity): string {
   );
 }
 
-/** Live view of the identity; re-renders when the admin saves an edit. */
+/** Live view of the identity; re-renders when the admin saves an edit, in this tab or in another. */
 export function useSiteIdentity(): SiteIdentity {
   const [site, setSite] = useState<SiteIdentity>(currentSite);
   useEffect(() => {
     const onChange = () => setSite(currentSite());
     document.addEventListener(CHANGE_EVENT, onChange);
-    return () => document.removeEventListener(CHANGE_EVENT, onChange);
+    window.addEventListener("storage", onChange);
+    return () => {
+      document.removeEventListener(CHANGE_EVENT, onChange);
+      window.removeEventListener("storage", onChange);
+    };
   }, []);
   return site;
 }

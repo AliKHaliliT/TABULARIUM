@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { CheckCircle2, FileDown, Globe2, RotateCcw, Save } from "lucide-react";
 import { SEED_SITE, clearStoredSite, currentSite, saveStoredSite, toSiteSeedFileJson, type SiteIdentity, PAGE_COPY } from "@/entities/site";
-import { downloadTextFile } from "@/shared/lib";
+import { downloadTextFile, useStoredForm } from "@/shared/lib";
 import { ConfirmDialog } from "@/shared/ui";
 
 type TextKey = Exclude<keyof SiteIdentity, "pageCopy">;
@@ -62,7 +62,7 @@ const FIELDS: {
  * site.json" exports the deployed-default seed file for committing.
  */
 export const SiteIdentityCard = () => {
-  const [form, setForm] = useState<SiteIdentity>(currentSite);
+  const [form, setForm] = useStoredForm<SiteIdentity>(currentSite);
   const [saved, setSaved] = useState(false);
 
   const handleChange = (key: TextKey, value: string) =>

@@ -139,6 +139,12 @@ describe("a first pull", () => {
     expect(ContentService.getSettings()).toMatchObject({ name: "Wren", skills: "Sea: ropes\n" });
   });
 
+  it("tells how many files it has read after each one, and of how many", async () => {
+    const told: string[] = [];
+    await adoptRemote(CONFIG, (read, total) => told.push(`${read} of ${total}`));
+    expect(told).toEqual(["1 of 7", "2 of 7", "3 of 7", "4 of 7", "5 of 7", "6 of 7", "7 of 7"]);
+  });
+
   it("leaves nothing to push while nobody has edited, however the files are laid out", async () => {
     await adoptRemote(CONFIG);
     expect(await changesOf()).toEqual(NOTHING);

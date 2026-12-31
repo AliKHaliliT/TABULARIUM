@@ -10,7 +10,7 @@ import {
   type OrderingConfig,
 } from "@/entities/site";
 import { useContent } from "@/entities/record";
-import { downloadTextFile } from "@/shared/lib";
+import { downloadTextFile, useStoredForm } from "@/shared/lib";
 import { ConfirmDialog } from "@/shared/ui";
 
 /** The sections the site orders, labeled the way the tab strip labels them. */
@@ -48,7 +48,7 @@ const policyLabel = (p: string) => p.charAt(0).toUpperCase() + p.slice(1);
  */
 export const OrderingCard = () => {
   const { media } = useContent();
-  const [config, setConfig] = useState<OrderingConfig>(currentOrdering);
+  const [config, setConfig] = useStoredForm<OrderingConfig>(currentOrdering);
   const [saved, setSaved] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
 

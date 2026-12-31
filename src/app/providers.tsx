@@ -8,6 +8,7 @@
 import { LazyMotion, MotionConfig, domAnimation } from "framer-motion";
 import type { ReactNode } from "react";
 import { ContentProvider } from "@/entities/record";
+import { OtherTabs } from "./OtherTabs";
 
 /**
  * Wraps a subtree in the providers it needs.
@@ -22,7 +23,10 @@ import { ContentProvider } from "@/entities/record";
 export const AppProviders = ({ children }: { children: ReactNode }) => (
   <LazyMotion features={domAnimation} strict>
     <MotionConfig reducedMotion="user">
-      <ContentProvider>{children}</ContentProvider>
+      <ContentProvider>
+        <OtherTabs />
+        {children}
+      </ContentProvider>
     </MotionConfig>
   </LazyMotion>
 );

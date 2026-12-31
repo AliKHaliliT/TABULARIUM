@@ -191,6 +191,11 @@ export function clearStoredPalette(): void {
   } catch {
     // removal failing is harmless: the override tag is cleared regardless
   }
+  wearSeed();
+}
+
+// Take the override tag off, so the palette the build put in the HTML shows through.
+function wearSeed(): void {
   document.getElementById(STYLE_TAG_ID)?.remove();
   syncThemeColorMeta(SEED_PALETTE);
 }
@@ -218,10 +223,11 @@ function syncThemeColorMeta(p: Palette): void {
     ?.setAttribute("content", p.dark.background);
 }
 
-/** Apply the browser override, if any (the seed is already in the HTML). */
+/** Wear the palette this browser stores, or the seed in the HTML where it stores none. */
 export function bootPalette(): void {
   const stored = loadStoredPalette();
   if (stored) applyPalette(stored);
+  else wearSeed();
 }
 
 // ── Saved custom profiles ────────────────────────────────────────────────

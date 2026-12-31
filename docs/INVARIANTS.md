@@ -39,3 +39,4 @@ What must stay true about this panel, one row per claim, each bound to the holde
 | A pull that cannot read one of its files leaves the record as it was. | `tests/src/features/publish/repoSync.test.ts` "leaves the record as it was when one file cannot be read" | listed cases |
 | A malformed saved identity or palette is refused instead of thrown. | `tests/src/entities/site/identity.test.ts` "rejects malformed payloads instead of throwing" | listed cases |
 | Only a browser holding a saved copy the door refused or found stale shows the saved-copy notice. | review | review |
+| What a sync brings, and what another tab saves, shows in every open form without a reload. | review | review |

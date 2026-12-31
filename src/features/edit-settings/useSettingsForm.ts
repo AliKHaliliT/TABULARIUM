@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useContent, UserSettings } from "@/entities/record";
+import { useStoredForm } from "@/shared/lib";
 
 /**
  * Shared form state for the tabs that edit the profile settings (Profile,
@@ -9,16 +10,8 @@ import { useContent, UserSettings } from "@/entities/record";
  */
 export function useSettingsForm() {
   const { settings, updateSettings } = useContent();
-  const [formData, setFormData] = useState<UserSettings>(settings);
+  const [formData, setFormData] = useStoredForm<UserSettings>(() => settings);
   const [saved, setSaved] = useState(false);
-
-  // Re-seed the form when settings are replaced (render-time adjustment -
-  // https://react.dev/learn/you-might-not-need-an-effect).
-  const [seededFrom, setSeededFrom] = useState(settings);
-  if (settings && settings !== seededFrom) {
-    setSeededFrom(settings);
-    setFormData(settings);
-  }
 
   const handleChange = (field: keyof UserSettings, value: string) => {
     setFormData((prev) => ({ ...prev, [field]: value }));

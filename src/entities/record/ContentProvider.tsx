@@ -1,6 +1,6 @@
 /** The provider that loads the record and holds it for the tree below. */
 
-import { useState, type ReactNode } from "react";
+import { useCallback, useState, type ReactNode } from "react";
 import { ContentService } from "./store";
 import { ContentContext } from "./context";
 import {
@@ -99,7 +99,7 @@ export const ContentProvider = ({ children }: { children: ReactNode }) => {
     ContentService.getSettings()
   );
 
-  const loadAll = () => {
+  const loadAll = useCallback(() => {
     setProjects(ContentService.getAll("projects") as Project[]);
     setPosts(ContentService.getAll("posts") as Post[]);
     setBooks(ContentService.getAll("books") as Book[]);
@@ -120,7 +120,7 @@ export const ContentProvider = ({ children }: { children: ReactNode }) => {
     setInterests(ContentService.getAll("interests") as Interest[]);
     setOrganizations(ContentService.getAll("organizations") as Organization[]);
     setSettings(ContentService.getSettings());
-  };
+  }, []);
 
   const updateContent = (type: ContentType, items: AnyContentItem[]) => {
     ContentService.save(type, items);

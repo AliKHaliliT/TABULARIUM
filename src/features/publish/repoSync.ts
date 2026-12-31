@@ -59,6 +59,9 @@ export interface Conflict {
 /** How a conflict is settled: keep what is here, or take what the branch has. */
 export type Resolution = "mine" | "theirs";
 
+/** Told after each file a sync has read, with how many there are to read. */
+export type OnRead = (read: number, total: number) => void;
+
 /** What a sync would do: the silent changes, and the conflicts needing a choice. */
 export interface SyncPlan {
   head: RemoteHead;
@@ -185,10 +188,10 @@ export async function planSync(cfg: RepoConfig): Promise<SyncPlan> {
 /** The very first sync with this record as the source. The branch counts as
  *  agreed history and is read whole, so a file that already says what the
  *  record says stays as its author laid it out. */
-export async function planFirstPush(cfg: RepoConfig): Promise<SyncPlan> {
+export async function planFirstPush(cfg: RepoConfig, onRead?: OnRead): Promise<SyncPlan> {
   const { head, remote } = await readBranch(cfg);
   const own: Record<string, string> = {};
-  for (const [path, text] of await readFiles(cfg, remote, wholeOf(remote))) {
+  for (const [path, text] of await readFiles(cfg, remote, wholeOf(remote), onRead)) {
     const writing = ownWritingOf(path, text);
     if (writing !== undefined) own[path] = await gitBlobSha(writing);
   }
@@ -357,9 +360,18 @@ const wholeOf = (remote: SyncPlan["remote"]): string[] => [...new Set([...Object
 /** The text of each given file, or null for one the branch no longer holds.
  *  Every sync reads all it needs before it changes anything, so a read that
  *  fails leaves the record and the branch as they were. */
-async function readFiles(cfg: RepoConfig, remote: SyncPlan["remote"], paths: string[]): Promise<Map<string, string | null>> {
-  const texts = new Map<string, string | null>();
-  for (const path of paths) texts.set(path, remote[path] ? await getBlobText(cfg, remote[path]) : null);
+async function readFiles(
+  cfg: RepoConfig,
+  remote: SyncPlan["remote"],
+  paths: string[],
+  onRead?: OnRead
+): Promise<Map<string, string | null>> {
+  const texts = new Map<string, string | null>(paths.map((path) => [path, null]));
+  const held = paths.filter((path) => remote[path]);
+  for (const [index, path] of held.entries()) {
+    texts.set(path, await getBlobText(cfg, remote[path]));
+    onRead?.(index + 1, held.length);
+  }
   return texts;
 }
 
@@ -452,9 +464,9 @@ export interface SyncResult {
 
 /** First-connect, repository-as-source: replace the whole local record with
  *  the repo's seed files and adopt its head as the base. */
-export async function adoptRemote(cfg: RepoConfig): Promise<SyncResult> {
+export async function adoptRemote(cfg: RepoConfig, onRead?: OnRead): Promise<SyncResult> {
   const { head, remote } = await readBranch(cfg);
-  const { own, keep } = readInto(await readFiles(cfg, remote, wholeOf(remote)), true);
+  const { own, keep } = readInto(await readFiles(cfg, remote, wholeOf(remote), onRead), true);
   keep();
   const shas: Record<string, string> = {};
   for (const [path, text] of own) shas[path] = await gitBlobSha(text);
@@ -467,11 +479,12 @@ export async function adoptRemote(cfg: RepoConfig): Promise<SyncResult> {
 export async function fetchLatest(
   cfg: RepoConfig,
   plan: SyncPlan,
-  resolutions: Record<string, Resolution>
+  resolutions: Record<string, Resolution>,
+  onRead?: OnRead
 ): Promise<SyncResult> {
   const theirs = plan.conflicts.filter((c) => resolutions[c.path] === "theirs").map((c) => c.path);
   const take = [...plan.remoteChanges, ...theirs];
-  const { own, keep } = readInto(await readFiles(cfg, plan.remote, take), false);
+  const { own, keep } = readInto(await readFiles(cfg, plan.remote, take, onRead), false);
   keep();
 
   const base = await settle(plan, take.map((path) => [path, { sha: plan.remote[path], own: own.get(path) }]));
