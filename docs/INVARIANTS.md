@@ -32,6 +32,7 @@ What must stay true about this panel, one row per claim, each bound to the holde
 | A text keeps its ordinary spaces on its way out of the rich-text editor. | `tests/src/shared/ui/richText.test.ts` "writes the editor's spaces as spaces a line can break at" | listed cases |
 | A saved copy that breaks the record's contract never reaches the editor, and its key is named. | `tests/src/entities/record/store.test.ts` "falls back to the seed and names the key refused when the override is corrupt JSON" | listed cases |
 | An experience entry names only known employment kinds, one or a list of them. | `tests/src/entities/record/schema.test.ts` "rejects a kind nobody defined" | listed cases |
+| A new entry leaves the collection it is added to readable, whichever collection that is. | `tests/src/features/edit-record/editDraft.test.ts` "that its collection is still read with" | listed cases |
 | The editor stores no chosen kind as no field, one as a word, and several as a list. | `tests/src/features/edit-record/editDraft.test.ts` "drops the field when no kind is chosen" | listed cases |
 | A saved copy that outlived a changed seed is still served, and it is named as stale. | `tests/src/entities/record/store.test.ts` "keeps serving an override that outlived a changed seed, and names it stale" | listed cases |
 | The portfolio export round-trips through its file format with the contract fields intact. | `tests/src/features/publish/snapshot.test.ts` "round-trips through the file format with the contract fields intact" | listed cases |

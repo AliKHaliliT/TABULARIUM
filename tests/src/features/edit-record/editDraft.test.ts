@@ -1,7 +1,11 @@
-// The editor's draft readers and the shape a role's chosen kinds are saved in.
+// The editor's draft readers, the shape a role's chosen kinds are saved in, and
+// the draft a new entry starts from, which has to pass the door its collection
+// is read back through.
 
-import { describe, expect, it } from "vitest";
-import { storedKinds, strList } from "@/features/edit-record/editDraft";
+import { beforeEach, describe, expect, it } from "vitest";
+import { newItemDraft, storedKinds, strList } from "@/features/edit-record/editDraft";
+import { ContentService, type AnyContentItem, type ContentType } from "@/entities/record";
+import { installLocalStorageMock } from "@/shared/testing/localStorageMock";
 
 describe("strList", () => {
   it("reads a field holding one word as a list of one", () => {
@@ -29,5 +33,26 @@ describe("storedKinds", () => {
 
   it("stores several kinds as a list", () => {
     expect(storedKinds(["contract", "part-time"])).toEqual(["contract", "part-time"]);
+  });
+});
+
+const COLLECTIONS: Exclude<ContentType, "settings">[] = [
+  "projects", "posts", "books", "media", "trips", "countries", "blog", "updates", "courses", "experience",
+  "education", "awards", "publications", "speaking", "volunteering", "certificates", "references", "interests",
+  "organizations",
+];
+
+describe("newItemDraft", () => {
+  beforeEach(() => {
+    installLocalStorageMock();
+  });
+
+  it.each(COLLECTIONS)("starts a new entry of %s that its collection is still read with", (type) => {
+    const others = ContentService.getAll(type);
+    const added = { ...newItemDraft(type), title: "Just added" } as unknown as AnyContentItem;
+    ContentService.save(type, [added, ...others]);
+    // What storage gives back is JSON, which holds no field without a value.
+    expect(ContentService.getAll(type)).toEqual(JSON.parse(JSON.stringify([added, ...others])));
+    expect(ContentService.savedCopies()).toEqual([]);
   });
 });

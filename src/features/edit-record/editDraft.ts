@@ -51,10 +51,12 @@ const DEFAULT_BY_TYPE: Record<string, EditDraft> = {
   settings:      {},
 };
 
-/** Fresh draft for a "New item" flow. Impure (id/date stamps): call from an
- *  event handler, not during render. */
+/** Fresh draft for a "New item" flow, naming its collection because the record
+ *  refuses a whole collection over one entry that does not. Impure (id/date
+ *  stamps): call from an event handler, not during render. */
 export const newItemDraft = (type: AdminTab): EditDraft => ({
   id: Date.now(),
+  type,
   ...DEFAULT_BY_TYPE[type],
   date: new Date().toISOString().split("T")[0],
 });
