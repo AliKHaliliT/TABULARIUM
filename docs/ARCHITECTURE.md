@@ -119,7 +119,9 @@ This app is the ecosystem's only writer; everything it produces is a file the si
 commit or import:
 
 - **Content markdown** per item (Download MD in any table), destined for the VITA repo's
-  `src/content/<type>/`.
+  `src/content/<type>/`. Each field goes out in the plainest form the site's own parser reads
+  back as the same value, under
+  [decision 0029, Write each field in the plainest form that reads back](decisions/0029-write-each-field-in-the-plainest-form-that-reads-back.md).
 - **`site.json` and `palette.json`** from the Site and Appearance tabs, the identity and
   palette seeds the VITA build bakes into its `index.html`.
 - **`portfolio.json`** from Site, Portfolio export (`src/features/publish/snapshot.ts`,
@@ -193,8 +195,8 @@ minute, because a case ends as soon as it is done, so the long limit costs a pas
 nothing and a short one fails a sound suite on a busy machine.
 
 The suites here are characterization and unit tests over the content loader, the record's
-door and labels, the record editor's draft, the publish exports, the identity and palette
-seeds, and the text and month libraries. The reasoning behind the rules is recorded in
+door and labels, the seed files it writes, the record editor's draft, the publish exports, the
+identity and palette seeds, and the text and month libraries. The reasoning behind the rules is recorded in
 [decision 0010, Adopt the style's test contract](decisions/0010-adopt-the-styles-test-contract.md),
 and the rules themselves are owned by the style.
 

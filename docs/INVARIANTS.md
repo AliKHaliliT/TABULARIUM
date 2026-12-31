@@ -28,6 +28,7 @@ What must stay true about this panel, one row per claim, each bound to the holde
 | A save's branch that another hand has moved is never moved again by the session that made it. | `scripts/save-work.mjs` "proveOtherHands" | listed cases |
 | Work brought back on another machine is the work that was saved. | `scripts/save-work.mjs` "proveBroughtBack" | listed cases |
 | A committed markdown file whose frontmatter cannot make an item is refused with the file named. | `tests/src/entities/record/schema.test.ts` "names the markdown file when frontmatter cannot make an item" | listed cases |
+| Every value the panel writes into a seed file reads back as the value the record held, whatever characters it holds. | `tests/src/entities/record/store.test.ts` "writes any character so that it reads back unchanged" | listed cases |
 | A saved copy that breaks the record's contract never reaches the editor, and its key is named. | `tests/src/entities/record/store.test.ts` "falls back to the seed and names the key refused when the override is corrupt JSON" | listed cases |
 | An experience entry names only known employment kinds, one or a list of them. | `tests/src/entities/record/schema.test.ts` "rejects a kind nobody defined" | listed cases |
 | The editor stores no chosen kind as no field, one as a word, and several as a list. | `tests/src/features/edit-record/editDraft.test.ts` "drops the field when no kind is chosen" | listed cases |

@@ -7,6 +7,7 @@
  * the key to clear, and the committed seed is served instead.
  */
 
+import frontMatter from "front-matter";
 import { loadInitialData, loadSettings, seedFingerprint } from "./seed";
 import { AnyContentItem, ContentType, UserSettings } from "./model";
 import { validateItems, validateSettings } from "./schema";
@@ -168,48 +169,51 @@ export const ContentService = {
   },
 };
 
+// What the loader works out for itself, from the file's folder and its name, or reads from under the frontmatter.
+const NOT_FIELDS = new Set(["id", "type", "body"]);
+
+// An empty text or list says no more than an absent field, so neither is written.
+const isEmpty = (value: unknown): boolean =>
+  value === undefined || value === "" || (Array.isArray(value) && value.length === 0);
+
 /** Serialize any item (or the settings object) back into the seed-file
  *  format: frontmatter for every set field, then the body. Shared by the
  *  per-item download, the zip bundle, and the repository push. */
 export function toMarkdownFile(source: AnyContentItem | UserSettings): string {
   const item = source as unknown as Record<string, unknown>;
-  let fileContent = "---\n";
-  Object.keys(item).forEach((key) => {
-    if (
-      key !== "body" &&
-      key !== "id" &&
-      key !== "type" &&
-      item[key] !== undefined &&
-      item[key] !== ""
-    ) {
-      fileContent += frontmatterField(key, item[key]);
-    }
-  });
-  fileContent += "---\n\n";
-  fileContent += item.body || "";
-  if (!String(item.body || "").endsWith("\n")) fileContent += "\n";
-  return fileContent;
+  const fields = Object.entries(item)
+    .filter(([key, value]) => !NOT_FIELDS.has(key) && !isEmpty(value))
+    // The loader reads a garden note's kind from `type`, which the record keeps as postType.
+    .map(([key, value]) => frontmatterField(key === "postType" ? "type" : key, value));
+  const body = String(item.body || "");
+  return `---\n${fields.join("")}---\n\n${body}${body.endsWith("\n") ? "" : "\n"}`;
 }
 
-// The frontmatter lines one set field serializes to.
+/** One frontmatter field, in the plainest form the loader's parser reads back as the same value. */
 function frontmatterField(key: string, value: unknown): string {
-  let lines = "";
-  if (Array.isArray(value)) {
-    lines += `${key}:\n`;
-    value.forEach((v) => (lines += `  - ${v}\n`));
-  } else if (typeof value === "string" && value.includes("\n")) {
-    // Multi-line values (skills, languages, links) round-trip as YAML
-    // block scalars, matching the hand-written seed files.
-    lines += `${key}: |\n`;
-    value.split("\n").forEach((line) => (lines += `  ${line}\n`));
-  } else {
-    const safeValue =
-      typeof value === "string" && value.includes(":")
-        ? `"${value}"`
-        : value;
-    lines += `${key}: ${safeValue}\n`;
+  // YAML reads a JSON value as it stands, so the last form always holds.
+  const forms = [`${key}:${plainest(value)}\n`, `${key}: ${JSON.stringify(value)}\n`];
+  return forms.find((form) => JSON.stringify(readBack(form)) === JSON.stringify(value)) ?? forms[1];
+}
+
+// The way a person would write a value: a list entry by entry, a text of several lines as a block, the rest on the line.
+function plainest(value: unknown): string {
+  if (Array.isArray(value)) return value.map((entry) => `\n  - ${onOneLine(entry)}`).join("");
+  if (typeof value !== "string" || !value.includes("\n")) return ` ${onOneLine(value)}`;
+  const lines = value.replace(/\n$/, "").split("\n").map((line) => (line ? `  ${line}` : ""));
+  return ` ${value.endsWith("\n") ? "|" : "|-"}\n${lines.join("\n")}`;
+}
+
+const onOneLine = (value: unknown): string =>
+  readBack(`k: ${String(value)}\n`) === value ? String(value) : JSON.stringify(value);
+
+// The value the loader's parser finds in one written field, or undefined where it finds none.
+function readBack(field: string): unknown {
+  try {
+    return Object.values(frontMatter<Record<string, unknown>>(`---\n${field}---\n`).attributes)[0];
+  } catch {
+    return undefined;
   }
-  return lines;
 }
 
 /** The seed filename an item serializes to (slug when it has one, else a

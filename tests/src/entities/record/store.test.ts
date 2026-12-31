@@ -1,12 +1,14 @@
 // The record door: an override wins while it satisfies the contract, a broken
 // one is named for the page instead of rendered, and one that outlived a
-// changed seed is served and named as stale.
+// changed seed is served and named as stale. The way out is pinned as well: a
+// file the panel writes says to the site what the record said here.
 
+import frontMatter from "front-matter";
 import { beforeEach, describe, expect, it } from "vitest";
 import { installLocalStorageMock } from "@/shared/testing/localStorageMock";
-import { ContentService } from "@/entities/record/store";
+import { ContentService, toMarkdownFile } from "@/entities/record/store";
 import { loadInitialData, loadSettings, seedFingerprint } from "@/entities/record/seed";
-import type { Book } from "@/entities/record/model";
+import type { AnyContentItem, Book, ContentType } from "@/entities/record/model";
 
 let store: Map<string, string>;
 
@@ -107,5 +109,113 @@ describe("ContentService settings", () => {
     ContentService.getSettings();
     ContentService.saveSettings(loadSettings());
     expect(noteFor("os_settings")).toBeUndefined();
+  });
+});
+
+// What the site's loader is handed: the fields its parser reads and the body under them.
+const readFile = (file: string) => frontMatter<Record<string, unknown>>(file);
+const writtenTitle = (title: unknown) => toMarkdownFile({ ...book, title } as unknown as AnyContentItem);
+
+const RECORD_TYPES: ContentType[] = [
+  "projects", "posts", "books", "media", "trips", "countries", "blog", "updates", "courses", "experience",
+  "education", "awards", "publications", "speaking", "volunteering", "certificates", "references", "interests",
+  "organizations",
+];
+
+describe("toMarkdownFile", () => {
+  it.each([
+    ["a colon and quotes in one title", 'The Lantern: A "Field" Guide'],
+    ["a day", "2026-02-10"],
+    ["a year", "2026"],
+    ["a word the parser takes for a truth value", "true"],
+    ["a word the parser takes for nothing", "null"],
+    ["a number with an exponent", "1e3"],
+    ["a comment mark after a space", "Issue #7 and issue #8"],
+    ["a colon at the end", "Notes to self:"],
+    ["a list mark", "- not a list"],
+    ["an open bracket", "[draft] The Lantern"],
+    ["a mark the parser reserves", "@harbor"],
+    ["a single quote and a backslash", "It's C:\\harbor"],
+    ["a space at each end", " padded "],
+    ["a line that closes the frontmatter", "---"],
+    ["three lines, the last one ended", "one\n\nthree\n"],
+    ["two lines, the last one open", "one\ntwo"],
+    ["two lines, the first one indented", "  one\ntwo"],
+    ["a line break of the other kind", "one\r\ntwo"],
+  ])("writes %s so that it reads back unchanged", (_, title) => {
+    expect(readFile(writtenTitle(title)).attributes.title).toBe(title);
+  });
+
+  it("writes any character so that it reads back unchanged, wherever it stands", () => {
+    const codes = [...Array(0x300).keys(), 0x2028, 0x2029, 0xfeff, 0xfffe, 0xffff, 0x1f600];
+    const lost = codes.filter((code) => {
+      const character = String.fromCodePoint(code);
+      return [`${character}ab`, `a${character}b`, `ab${character}`].some(
+        (title) => readFile(writtenTitle(title)).attributes.title !== title
+      );
+    });
+    expect(lost).toEqual([]);
+  });
+
+  it("writes a list whose entries look like something else entry by entry", () => {
+    const tags = ["C#", "yes", "2024", "key: value", "- dash", "plain words"];
+    expect(readFile(toMarkdownFile({ ...book, tags })).attributes.tags).toEqual(tags);
+  });
+
+  it("keeps a number a number and a truth value a truth value", () => {
+    const { attributes } = readFile(toMarkdownFile({ ...book, rating: 4.5, featured: true } as unknown as AnyContentItem));
+    expect(attributes).toMatchObject({ rating: 4.5, featured: true });
+  });
+
+  it("lays a file out the way a person would, quoting only what needs it", () => {
+    const item = {
+      ...book, title: "Harbor Lights", link: "https://example.com/a?b=1#c", year: "2024", tags: ["C#", "2024"],
+      skills: "Sea: ropes\n\nLand: maps\n", notes: "one\ntwo", body: "Read once.",
+    };
+    expect(toMarkdownFile(item as AnyContentItem)).toBe(`---
+title: Harbor Lights
+author: Nobody
+status: Read
+link: https://example.com/a?b=1#c
+year: "2024"
+tags:
+  - C#
+  - "2024"
+skills: |
+  Sea: ropes
+
+  Land: maps
+notes: |-
+  one
+  two
+---
+
+Read once.
+`);
+  });
+
+  it("writes nothing for a field that holds nothing", () => {
+    const { attributes } = readFile(toMarkdownFile({ ...book, tags: [], link: "" } as AnyContentItem));
+    expect(Object.keys(attributes)).toEqual(["title", "author", "status"]);
+  });
+
+  it("writes a garden note's kind under the key the site reads it from", () => {
+    const note = { id: "n", type: "posts", title: "A note", postType: "Evergreen" } as unknown as AnyContentItem;
+    expect(readFile(toMarkdownFile(note)).attributes).toEqual({ title: "A note", type: "Evergreen" });
+  });
+
+  it.each([...RECORD_TYPES, "settings" as const])("writes every %s entry of the demo record without losing a field", (type) => {
+    const items = type === "settings" ? [loadSettings()] : loadInitialData(type);
+    expect(items.length).toBeGreaterThan(0);
+    for (const item of items) {
+      const { id, type: collection, body, postType, tags, ...fields } = item as unknown as Record<string, unknown>;
+      const read = readFile(toMarkdownFile(item as AnyContentItem));
+      const { type: kind, tags: readTags, ...attributes } = read.attributes;
+      const set = Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined && value !== ""));
+      expect(attributes, `${String(collection)}/${String(id)}`).toEqual(set);
+      expect(kind).toBe(postType);
+      expect(readTags ?? []).toEqual(tags);
+      expect(read.body.trimEnd()).toBe(String(body).trimEnd());
+    }
   });
 });
