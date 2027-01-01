@@ -6,7 +6,7 @@
 
 ## Next
 
-- Push one edit from the panel to the real deployment repo, the half of the connection nobody has exercised; only the owner's hands can run it, since the token never leaves the browser, and the deployment repo's history holds no commit the panel made (2026-12-31)
+- Nothing queued.
 
 ## Deferred
 
