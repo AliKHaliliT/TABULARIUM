@@ -230,24 +230,6 @@ export const ProfileTab = () => {
         />
       </div>
 
-      {/* Now */}
-      <div className="space-y-4 pt-4 border-t border-line">
-        <div>
-          <h3 className="font-semibold text-ink">Now (legacy)</h3>
-          <p className="text-xs text-muted mt-0.5">
-            No longer displayed: the Home page's Now chapter reads from your Updates feed.
-            Post an update instead.
-          </p>
-        </div>
-        <textarea
-          rows={4}
-          value={str(formData, "now")}
-          onChange={(e) => handleChange("now", e.target.value)}
-          placeholder="Currently building..."
-          className="w-full px-3 py-2 bg-well border border-line rounded-lg text-sm text-ink resize-none"
-        />
-      </div>
-
       <div className="pt-4 flex items-center gap-4">
         <button
           onClick={handleSave}

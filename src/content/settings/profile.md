@@ -51,9 +51,6 @@ skills: |
   Data & Lore: Ley-Line Analysis, Knowledge Grimoires
   Geospatial Divination: Realm Scrying, Star Cartography
   Wandcraft: Whittling, Core Binding
-# Legacy field, not displayed: the home Now chapter reads from the
-# updates feed instead.
-now: ""
 # Markdown, optional: setup and workflow notes shown at the end of /skills.
 # Empty would hide that block entirely.
 uses: |
